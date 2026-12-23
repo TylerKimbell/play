@@ -3778,11 +3778,14 @@ canvas{display:block}
       P.rect(0, y, SKYW, i + 1 === cols.length ? hp - y : Math.round(step * f) + 1, cols[i]);
       if (i) for (let j = i % 2; j < SKYW; j += 2) P.dot(j, y, cols[i - 1]);
     }
+    // Leave the brightest points for mast lights and the hook.
+    P.g.globalAlpha = 0.6;
     for (let i = 0, n = Math.round(stars[0] * Math.max(1, f)); i < n; i++) {
       const x = arng(SKYW), y = Math.round(arng(stars[1]) * f);
       P.dot(x, y, i % stars[2] ? starCol : PALE);
       if (i % sparkle === 0) { P.rect(x - 1, y, 3, 1, APAL[7]); P.rect(x, y - 2, 1, 5, PALE); }
     }
+    P.g.globalAlpha = 1;
   }
   function farTowers(P, w, ymin, range, wide, col, side, win, bot = LAYH) {
     for (let x = 0; x < w;) {
@@ -3798,6 +3801,20 @@ canvas{display:block}
     for (let j = y + 3; j < y + h - 2; j += 4) P.rect(x + 2, j, w - 4, 1, edge);
   }
   const layer = (w, fn) => mkCanvas(w, LAYH, g => fn(painter(g, w)));
+  // Mix each layer toward a colour of its district once, when its picture is made. The towers go dark
+  // against the far skyline. The moon and sun keep their own light but leave the cream for landing edges.
+  // The cat, cable, cues, enemies and pickups are painted afterwards and keep the full palette.
+  const SOFT = [
+    { sky: [APAL[15], 0.26], moon: [APAL[21], 0.32], far: [APAL[26], 0.46], face: [APAL[29], 0.59], walk: [APAL[1], 0.42] },
+    { sky: [FIN.deep, 0.3], moon: [FIN.teal, 0.4], hor: [FIN.sea, 0.42], far: [FIN.deep, 0.56], face: [FIN.navy, 0.6], walk: [FIN.black, 0.42] },
+    { sky: [BRK.berry, 0.21], moon: [BRK.orange, 0.44], hor: [BRK.plum, 0.46], far: [BRK.plum, 0.38], face: [BRK.black, 0.51], walk: [BRK.black, 0.5] },
+    { sky: [TSQ.blue, 0.15], hor: [TSQ.ultra, 0.46], far: [TSQ.indigo, 0.52], face: [TSQ.night, 0.54], walk: [TSQ.night, 0.42] },
+  ];
+  const tint = (c, [to, a]) => '#' + [1, 3, 5].map(i => Math.round(parseInt(c.substr(i, 2), 16) * (1 - a) + parseInt(to.substr(i, 2), 16) * a).toString(16).padStart(2, '0')).join('');
+  function soften(c, [to, a], g = c.getContext('2d')) { // only what is already painted takes the colour
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = a; g.fillStyle = to; g.fillRect(0, 0, c.width, c.height); g.restore();
+    return c;
+  }
   const SCENES = [
     () => { // Midtown: magenta and purple dusk, a crescent moon
       const A = APAL;
@@ -3831,12 +3848,12 @@ canvas{display:block}
     },
     () => { // The Financial District: teal and navy, a full moon, glass, an elevated line
       const F = FIN;
-      const train = mkCanvas(272, 19, g => { const P = painter(g);
+      const train = soften(mkCanvas(272, 19, g => { const P = painter(g);
         for (let j = 0; j < 4; j++) { const x = 68 * j;
           P.rect(x, 0, 66, 19, F.black); P.rect(x + 1, 0, 64, 16, F.ice); P.rect(x + 2, 1, 62, 2, F.steel); P.rect(x + 1, 12, 64, 3, F.green);
           for (let v = 4; v < 62; v += 9) { P.rect(x + v, 4, 7, 7, F.navy); P.rect(x + v + 1, 5, 5, 5, v % 3 === 1 ? CREAM : F.haze); }
           if (j === 0) { P.rect(x, 7, 2, 5, CREAM); P.disk(x + 32, 8, 5, APAL[18]); P.rect(x + 30, 5, 5, 1, PALE); P.line(x + 34, 6, x + 31, 11, PALE); }
-        } });
+        } }), SOFT[1].far);
       return {
         top: F.black,
         sky(P, hp) {
@@ -3882,12 +3899,13 @@ canvas{display:block}
     },
     () => { // The Brooklyn Waterfront: an orange sunset over the bridge and the water
       const B = BRK, peak = 251, top = 52, deck = 187;
-      const boat = mkCanvas(84, 17, g => { const P = painter(g), a = 14;
+      const boat = soften(mkCanvas(84, 17, g => { const P = painter(g), a = 14;
         P.rect(a, 10, 54, 4, B.indigo); P.rect(a + 4, 14, 46, 2, B.indigo); P.rect(a + 8, 4, 34, 6, B.red); P.rect(a + 13, 0, 17, 4, B.indigo);
         for (let i = 11; i < 41; i += 5) P.rect(a + i, 5, 3, 3, B.cream);
-        P.rect(a - 14, 16, 68, 1, B.rose); });
-      const glint = mkCanvas(96, 66, g => { const P = painter(g); aseed = 911; // the sun on the water
-        for (let i = 0; i < 70; i++) { const y = 2 + arng(64), half = 18 + (y + 10) * 0.4, x = 48 + arng(2 * half) - half; P.rect(x, y, 2 + arng(14), 1, B.orange); } });
+        P.rect(a - 14, 16, 68, 1, B.rose); }), SOFT[2].hor);
+      const glint = soften(mkCanvas(96, 66, g => { const P = painter(g); aseed = 911; // the sun on the water
+        for (let i = 0; i < 70; i++) { const y = 2 + arng(64), half = 18 + (y + 10) * 0.4, x = 48 + arng(2 * half) - half; P.rect(x, y, 2 + arng(14), 1, B.orange); } }), SOFT[2].hor);
+      const ripple = [B.gold, B.rose, B.purple].map(c => tint(c, SOFT[2].hor));
       return {
         top: B.indigo,
         sky(P, hp) {
@@ -3916,7 +3934,7 @@ canvas{display:block}
               const v = 205 + (i * 31) % 64, x = amod(12 * Math.round(i * 3.87) + Math.round(7 * Math.sin(i * 1.8 + ph)), SKYW);
               for (let X = x0 + x * PX; X < W; X += tw) { const c = Math.abs(X - sunX) < 52 ? 0 : i % 3 ? 1 : 2; if (c === pass) ctx.rect(X, top + v * PX, (2 + i % 8) * PX, PX); }
             }
-            pxFill([B.cream, B.rose, B.purple][pass]);
+            pxFill(ripple[pass]);
           }
           const span = 1500 * PX, bx = amod((reduceMotion ? 500 : t * 44) - off, span) - 90 * PX;
           if (bx < W + 20) blit(boat, bx, top + 198 * PX);
@@ -3985,8 +4003,14 @@ canvas{display:block}
   function skyReset() { for (const B of BACK) if (B) B.skyC = null; }
   function backdrop(di) {
     let B = BACK[di];
-    if (!B) { aseed = 217 + di * 7919; B = BACK[di] = SCENES[di](); }
-    if (!B.skyC) { const hp = Math.max(LAYH, Math.ceil(cvs.height / baseScale / PX)); aseed = 4409 + di * 104729; B.skyC = mkCanvas(SKYW, hp, g => B.sky(painter(g, SKYW), hp)); }
+    const S = SOFT[di];
+    if (!B) {
+      aseed = 217 + di * 7919; B = BACK[di] = SCENES[di]();
+      B.top = tint(B.top, S.sky); if (B.moon) soften(B.moon.c, S.moon);
+      soften(B.far, S.far); if (B.farFoot) B.farFoot = tint(B.farFoot, S.far);
+      if (B.horizon) { soften(B.horizon, S.hor); B.horizonFoot = tint(B.horizonFoot, S.hor); }
+    }
+    if (!B.skyC) { const hp = Math.max(LAYH, Math.ceil(cvs.height / baseScale / PX)); aseed = 4409 + di * 104729; B.skyC = soften(mkCanvas(SKYW, hp, g => B.sky(painter(g, SKYW), hp)), S.sky); }
     return B;
   }
   // A layer that repeats across the screen. Its tiles are stamped on whole screen pixels, so no seam shows
@@ -4186,6 +4210,7 @@ canvas{display:block}
         R(1, sy + 5, w - 2, 1, S.dark);
       }
       R(0, 0, 1, h, S.sill); R(w - 1, 0, 1, h, S.dark);
+      soften(g.canvas, SOFT[distNo(b.x)].walk, g); // the wall and its windows sit back; the roof's edge does not
       coping(P, w, S.cope);
     });
   }
@@ -4444,9 +4469,8 @@ canvas{display:block}
       if (di === 0) {
         if (crown && w > 44) { const x = side(17); R(x, -18, 17, 20, A[29]); R(x, -18, 2, 14, A[35]); for (let j = 0; j < 8; j++) R(x + 8 - j, -26 + j, 2 * j + 2, 1, A[29]); } // a roof hut under a pitched cap
         R(0, 0, w, h, A[29]); R(2, 6, w - 4, h, A[alt ? 32 : 31]);
-        for (let i = 5; i < w - 6; i += 8) { R(i, 6, 6, h, A[28]); for (let j = 9; j < h; j += 9) { R(i, j, 5, 7, !arng(9) ? A[23] : !arng(8) ? A[9] : !arng(12) ? A[34] : A[29]); R(i, j + 3, 5, 1, A[33]); } }
+        for (let i = 5; i < w - 6; i += 8) { R(i, 6, 6, h, A[28]); for (let j = 9; j < h; j += 9) { R(i, j, 5, 7, !arng(15) ? A[23] : !arng(12) ? A[9] : !arng(18) ? A[34] : A[29]); R(i, j + 3, 5, 1, A[33]); } }
         R(0, 0, 1, h, A[9]); R(w - 2, 0, 1, h, A[37]);
-        coping(P, w, A[9]); R(0, 5, w, 1, A[37]);
         if (R0(3) > 0.5 && w > 46 && h > 60) { const x = w >> 1; R(x - 16, 14, 32, 27, A[29]); R(x - 15, 15, 30, 25, A[9]); R(x - 14, 16, 28, 23, A[28]); P.glyph(x - 11, 19, GLYPH.cat, 2, A[38]); } // the cat's sign
       } else if (di === 1) {
         const F = FIN, ph = R0(4) * 93;
@@ -4460,7 +4484,6 @@ canvas{display:block}
         for (let j = 1; j < w; j += 24) R(j, 0, 2, h, F.steel);
         R(0, 0, 1, h, F.ice); R(w - 2, 0, 1, h, F.teal);
         if (R0(3) > 0.5 && h > 80) { R(0, 37, w, 12, F.black); for (let k = 5; k + 14 < w; k += 19) { R(k, 41, 2, 4, F.mint); R(k + 3, 40, 3, 5, F.mint); R(k + 7, 42, 2, 3, F.teal); R(k + 11, 40, 3, 2, F.ice); } } // a ticker band
-        coping(P, w, F.mint);
       } else if (di === 2) {
         const B = BRK;
         if (crown && w > 50) { const x = side(23); waterTank(P, x + 1, B.black, B.copper, B.berry); const cx = x > w / 2 ? x - 14 : x + 30; R(cx + 1, -29, 7, 29, B.brick); R(cx, -30, 9, 3, B.black); } // a water tank and a chimney
@@ -4471,7 +4494,6 @@ canvas{display:block}
           if (!arng(3)) { R(i, k, 8, 11, B.gold); R(i + 3, k, 1, 11, B.brick); R(i, k + 3, 8, 1, B.brick); }
           R(i - 1, k + 12, 10, 1, B.sill);
         }
-        coping(P, w, B.orange);
       } else {
         const T = TSQ;
         if (crown && w > 40) { const cw = Math.min(77, w - 6), x = (w - cw) >> 1; R(x, -10, cw, 11, T.night); R(x + 5, -9, cw - 9, 3, alt ? T.aqua : T.hot); } // a lit sign rail over the roof
@@ -4483,8 +4505,9 @@ canvas{display:block}
           for (let v = 0; 6 + 15 * v + 14 < w - 4; v++) for (let j = 0; j < 14; j++) { R(6 + 15 * v + Math.round(j * 0.55), 19 + j, 6, 1, T.night); R(6 + 15 * v + Math.round(j * 0.55), 46 - j, 6, 1, T.night); }
           R(0, 57, w, 4, T.hot);
         }
-        coping(P, w, T.hot);
       }
+      soften(g.canvas, SOFT[di].face, g); // the face, its windows and what stands on the roof sit back; the roof's edge does not
+      coping(P, w, TCOPE[di]); if (di === 0) R(0, 5, w, 1, A[37]);
     });
   }
   // A steel mast with a blinking light on top: the studies' mast, its lit leg marking it as a hook spot.
@@ -4653,7 +4676,7 @@ canvas{display:block}
 
   // What the cat adds to the pose his state asks for: how far his legs and free hand follow the motion
   // study (on the cable and in the air) instead of the jointed pose (on a roof, on a wall, on the street),
-  // how tightly he is folded (a tucked flip, a roll, a vault), how far he is stretched out in flight, and
+  // how tightly he is folded (a tucked flip, a roll, a vault), how far he is into his open flight pose, and
   // how hard he is up against a wall. Each eases to its goal in trackPose.
   const catNow = [0, 0, 0, 0];
   function catGoal() {
@@ -4661,7 +4684,7 @@ canvas{display:block}
     if (m === 'rope') return [1, p.vault ? 1 : 0, 0, 0];
     if (m === 'roll') return [1, 1, 0, 0];
     if (m === 'flip') {
-      const k = Math.min(1, flipT / flipLen), tuck = flipKind ? 0 : 1 - ease((k - 0.68) / 0.3); // tight through the turn, open again to spot what comes next; a layout stays stretched
+      const k = Math.min(1, flipT / flipLen), tuck = flipKind ? 0 : 1 - ease((k - 0.68) / 0.3); // tight through the turn, open again to spot what comes next; a layout stays open
       return [1, tuck, 1 - tuck, 0];
     }
     if (m === 'zip' || m === 'air') return [1, 0, 1, 0];
@@ -4682,13 +4705,15 @@ canvas{display:block}
   // centre the lower sole's edge is (sprite pixels).
   function catLegs() {
     const q = heroBasePose(), M = catMood(), k = M[0], fold = M[1], sail = M[2], ph = catPhase();
-    const pump = Math.sin(ph - 1.4), kick = Math.sin(ph + 0.2);
     const leg = (hx, a, b, kx, ky, ax, ay) => { // the jointed pose's leg, moved toward the study's by k
       const jx = hx + 5 * Math.sin(a), jy = 19 + 5 * Math.cos(a), ex = jx + 4.5 * Math.sin(b), ey = jy + 4.5 * Math.cos(b);
       return [hx, 19, jx + (kx - jx) * k, jy + (ky - jy) * k, ex + (ax - ex) * k, ey + (ay - ey) * k];
     };
-    const B = leg(-12, q[4], q[5], -13 + 1.9 * pump - 4 * sail + 4 * fold, 23 - 4 * fold, -15 - 2 * kick - 5 * sail + 4 * fold, 26 + 1.2 * pump - 5 * fold);
-    const F = leg(-8, q[6], q[7], -2 + 1.4 * kick + 1.5 * sail, 18 - 3 * pump - 2 * fold, -2 + 3 * pump + 5 * sail - fold, 23 - 2 * pump - 3 * fold);
+    // On release he lifts the front knee and lets the foot swing back under it. The other foot trails
+    // lower, clear of the tail. Quiet the pump in flight so the shoes stay apart even in the tuck.
+    const calm = 1 - 0.65 * (sail + fold), pump = Math.sin(ph - 1.4) * calm, kick = Math.sin(ph + 0.2) * calm;
+    const B = leg(-12, q[4], q[5], -13 + 1.9 * pump + 3 * sail + 4 * fold, 23 - 4 * fold, -15 - 2 * kick + 2 * fold, 26 + 1.2 * pump - sail - 4 * fold);
+    const F = leg(-8, q[6], q[7], -2 + 1.4 * kick, 18 - 3 * pump - 2 * fold, -2 + 3 * pump - 2 * sail - fold, 23 - 2 * pump - sail - 3 * fold);
     return { B, F, M, ph, sole: Math.max(Math.round(B[5]), Math.round(F[5])) - 9.5 }; // a flat foot is three rows and the outline, from row 39 + ankle; his centre is row 52
   }
   // Everything the sprite is drawn from this frame. handX and handY are the paw the cable leaves, on the grid.
@@ -4702,18 +4727,18 @@ canvas{display:block}
     if (aim > 0) { const c = Math.max(1.2, Math.min(Math.PI - 0.35, A < -Math.PI / 2 ? A + 2 * Math.PI : A)); A += wrapA(c - A) * aim; }
     const len = 14.5 * Math.max(0.3, Math.min(1, Math.hypot(vx, vy)));
     let hx = -6 + len * Math.sin(A), hy = 13 + len * Math.cos(A); // from the shoulder at (56, 52)
-    const free = k * (1 - aim); // in the air with nothing to reach for, the study's hand: out ahead when stretched, in at his chest when folded
-    hx += (6 * sail - 3 * fold - hx) * free; hy += (9 * sail + 10 * fold - hy) * free;
+    const free = k * (1 - aim); // off the cable, paw up for the next catch or in at his chest in the tuck
+    hx += (4 * sail - 3 * fold - hx) * free; hy += (7 * sail + 10 * fold - hy) * free;
     hx += (-3 - hx) * wall; hy += (2 - hy) * wall; // a paw on the wall
     let handX = 62 + Math.round(hx), handY = 39 + Math.round(hy);
     const up = wall < 0.5 && Math.abs(handX - 62) <= 1 && Math.abs(handY - 39) <= 1; // near enough straight up: the drawn arm
     if (up) { handX = 62; handY = 39; }
-    // The other arm is a fist at his side unless it is thrown out: behind him in flight, or swung by the pose.
+    // Keep the other fist at his side in flight so the arm stays clear of the tail.
     const bx = 0.5 * Math.sin(q[0]) + 0.5 * Math.sin(q[1]), by = 0.5 * Math.cos(q[0]) + 0.5 * Math.cos(q[1]);
-    const back = k > 0.5 ? (sail > 0.4 ? [43 - 4 * sail, 53 + 3 * sail] : null) : Math.hypot(bx, by) > 0.55 && by < 0.6 ? [48 + 6.5 * bx, 52 + 6.5 * by] : null;
+    const back = k <= 0.5 && Math.hypot(bx, by) > 0.55 && by < 0.6 ? [48 + 6.5 * bx, 52 + 6.5 * by] : null;
     const g = 1 - k, time = dead ? deathFrame().time : 0;
     const shut = dead ? time > 0.14 && time < 1.9 : hurtT > 0 || (!reduceMotion && p.ground && !heroRunning() && t % 3.7 < 0.13); // dazed, knocked, or a blink while he waits
-    return { L, handX, handY, up, back, shut, drag: heroTail(),
+    return { L, handX, handY, up, back, bend: free * sail, shut, drag: heroTail(),
       headX: Math.round(Math.max(-1, Math.min(1, q[10] * 2)) * g), headY: Math.round(Math.max(-1, Math.min(2, q[11] * 3)) * g) };
   }
   function catLeg(P, back, trail) {
@@ -4753,7 +4778,8 @@ canvas{display:block}
     const X = r.handX, Y = r.handY;
     if (r.up) catStamp(57, 38, CAT_ARM);
     else {
-      const ex = X >= 56 ? X - 1 + Math.round(1.5 * fold) : Math.round((X + 56) / 2), ey = Math.round((Y + 52) * 0.5) + 1;
+      // Bend the elbow as he lets go. The forearm leads into the next reach.
+      const ex = X >= 56 ? X - 1 + Math.round(1.5 * fold - 3 * r.bend) : Math.round((X + 56) / 2), ey = Math.round((Y + 52) * 0.5 + 1.5 * r.bend) + 1;
       catLine(56, 52, ex, ey, 3, 2); catLine(ex, ey, X, Y, 4, 2);
       catLine(56, 51, ex - 1, ey - 1, 5); catLine(ex + 1, ey, X + 1, Y, 5);
       catRect(X - 2, Y - 1, 4, 3, 6); catRect(X - 1, Y - 1, 3, 1, 7); catRect(X - 2, Y + 2, 4, 1, 1);
